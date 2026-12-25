@@ -1,214 +1,43 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>naruto</title>
-
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-
-  <style>
-    body {
-      margin: 0;
-      overflow: hidden;
-      background-color: black;
-    }
-
-    #v_src,
-    #out {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      object-fit: cover;
-      transform: scaleX(-1);
-    }
-
-    #out {
-      z-index: 2;
-      pointer-events: none;
-    }
-
-    .darkness {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      background: rgba(10, 5, 0, 0.3);
-      mix-blend-mode: multiply;
-      pointer-events: none;
-      z-index: 5;
-    }
-
-    .fx {
-      position: absolute;
-      height: auto;
-      top: 0;
-      left: 0;
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-      display: none;
-      mix-blend-mode: screen;
-      z-index: 20;
-    }
-
-    #n {
-      width: 1600px;
-    }
-
-    #s {
-      width: 2400px;
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Naruto Hand Powers</title>
+  <meta name="description" content="Open your hand in front of the camera to charge Naruto's Rasengan or Sasuke's Chidori.">
+  <meta name="theme-color" content="#000000">
+  <meta property="og:title" content="Naruto Hand Powers">
+  <meta property="og:description" content="Open your right hand for the Rasengan, your left for the Chidori.">
+  <meta property="og:image" content="https://naruto-flax.vercel.app/assets/cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
+<body data-phase="intro">
+  <canvas id="stage" aria-label="Camera view with the powers drawn on your hands"></canvas>
 
-<body>
+  <!-- Kept in the page, not hidden, because phones pause videos that are not displayed. -->
+  <div class="sources" aria-hidden="true">
+    <video id="camera" muted playsinline></video>
+    <video id="rasengan" src="assets/naruto.mp4" muted loop playsinline preload="auto"></video>
+    <video id="chidori" src="assets/sasuke.mp4" muted loop playsinline preload="auto"></video>
+  </div>
 
-  <video id="v_src" autoplay playsinline></video>
-  <canvas id="out"></canvas>
-  <div class="darkness"></div>
+  <p class="jutsu left" id="chidoriName" lang="ja" aria-hidden="true">千鳥</p>
+  <p class="jutsu right" id="rasenganName" lang="ja" aria-hidden="true">螺旋丸</p>
 
-  <video id="n" class="fx" src="assets/naruto.mp4" muted loop playsinline preload="auto"></video>
-  <video id="s" class="fx" src="assets/sasuke.mp4" muted loop playsinline preload="auto"></video>
+  <main id="intro">
+    <h1>Naruto Hand Powers</h1>
+    <p id="message">Open your right hand to charge the Rasengan, your left for the Chidori. Bring both together to make them clash.</p>
+    <button id="start">Open camera</button>
+    <p class="note">Your video stays on this device.</p>
+  </main>
 
-  <script>
-    const vElement = document.getElementById('v_src');
-    const cElement = document.getElementById('out');
-    const ctx = cElement.getContext('2d');
-    const n = document.getElementById('n');
-    const s = document.getElementById('s');
-
-    let pwr = [0, 0];
-    let wasOpen = [false, false];
-
-    function checkOpen(pts) {
-      let count = 0;
-      const wrist = pts[0];
-      const tips = [8, 12, 16, 20];
-      const pips = [6, 10, 14, 18];
-      for (let i = 0; i < tips.length; i++) {
-        const tip = pts[tips[i]];
-        const pip = pts[pips[i]];
-        if (Math.hypot(tip.x - wrist.x, tip.y - wrist.y) > Math.hypot(pip.x - wrist.x, pip.y - wrist.y)) count++;
-      }
-      return count >= 3;
-    }
-
-    function onResults(res) {
-      ctx.save();
-      ctx.clearRect(0, 0, cElement.width, cElement.height);
-
-      let fL = false;
-      let fR = false;
-
-      n.style.display = 'none';
-      s.style.display = 'none';
-
-      if (res.multiHandLandmarks && res.multiHandedness) {
-        res.multiHandLandmarks.forEach((pts, i) => {
-          const label = res.multiHandedness[i].label;
-          const isR = label === 'Right';
-          const idx = isR ? 1 : 0;
-
-          // --- BRIGHT BLUE SKELETON ---
-          ctx.save();
-          ctx.shadowBlur = 10;
-          ctx.shadowColor = '#00fbff';
-          drawConnectors(ctx, pts, HAND_CONNECTIONS, { color: '#00d4ff', lineWidth: 3 });
-          drawLandmarks(ctx, pts, { color: '#ffffff', lineWidth: 1, radius: 2 });
-          ctx.restore();
-
-          const open = checkOpen(pts);
-          pwr[idx] += open ? 0.05 : -0.15;
-          pwr[idx] = Math.max(0, Math.min(1, pwr[idx]));
-
-          if (open && !wasOpen[idx]) {
-            const vid = isR ? s : n;
-            vid.currentTime = 0;
-            vid.play().catch(() => { });
-          }
-          wasOpen[idx] = open;
-
-          const wrist = pts[0];
-          const knk = pts[9];
-
-          if (pwr[idx] > 0.01) {
-            if (isR) {
-              fR = true;
-              const tx = (wrist.x + knk.x) / 2;
-              const ty = (wrist.y + knk.y) / 2;
-              s.style.left = `${(1 - tx) * window.innerWidth}px`;
-              s.style.top = `${ty * window.innerHeight}px`;
-              s.style.display = 'block';
-              s.style.opacity = pwr[idx];
-            } else {
-              fL = true;
-              const dx = knk.x - wrist.x;
-              const dy = knk.y - wrist.y;
-              const tx = knk.x + (dx * 0.8);
-              const ty = knk.y + (dy * 0.8);
-              n.style.left = `${(1 - tx) * window.innerWidth}px`;
-              n.style.top = `${(ty * window.innerHeight) - 120}px`;
-              n.style.display = 'block';
-              n.style.opacity = pwr[idx];
-            }
-          }
-        });
-      }
-
-      if (!fL) {
-        pwr[0] = Math.max(0, pwr[0] - 0.15);
-        if (pwr[0] > 0.01) { n.style.display = 'block'; n.style.opacity = pwr[0]; }
-        wasOpen[0] = false;
-      }
-      if (!fR) {
-        pwr[1] = Math.max(0, pwr[1] - 0.15);
-        if (pwr[1] > 0.01) { s.style.display = 'block'; s.style.opacity = pwr[1]; }
-        wasOpen[1] = false;
-      }
-      ctx.restore();
-    }
-
-    // Resize canvas once when video metadata loads
-    vElement.addEventListener('loadedmetadata', () => {
-      cElement.width = vElement.videoWidth;
-      cElement.height = vElement.videoHeight;
-    });
-
-    // Unlock autoplay on first user interaction (required by browsers on HTTPS)
-    function unlockVideos() {
-      n.play().then(() => n.pause()).catch(() => { });
-      s.play().then(() => s.pause()).catch(() => { });
-      document.removeEventListener('click', unlockVideos);
-      document.removeEventListener('touchstart', unlockVideos);
-    }
-    document.addEventListener('click', unlockVideos);
-    document.addEventListener('touchstart', unlockVideos);
-
-    const h = new Hands({
-      locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
-    });
-
-    h.setOptions({
-      maxNumHands: 2,
-      modelComplexity: 0,
-      minDetectionConfidence: 0.6,
-      minTrackingConfidence: 0.5
-    });
-
-    h.onResults(onResults);
-
-    const cam = new Camera(vElement, {
-      onFrame: async () => { await h.send({ image: vElement }); },
-      width: 640, height: 480
-    });
-    cam.start();
-  </script>
+  <p class="hint" id="hint" role="status"></p>
+  <button class="photo" id="photo">Save a photo</button>
+  <div class="flash" id="flash" aria-hidden="true"></div>
 </body>
-
 </html>
